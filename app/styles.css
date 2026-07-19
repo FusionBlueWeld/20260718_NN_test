@@ -1,0 +1,97 @@
+:root {
+  --ink: #172125;
+  --muted: #667276;
+  --paper: #f3f1e9;
+  --panel: #fbfaf5;
+  --line: #c9cec9;
+  --accent: #ff5b35;
+  --teal: #0d8f86;
+  --deep: #12383b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background:
+    linear-gradient(rgba(23,33,37,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23,33,37,.035) 1px, transparent 1px),
+    var(--paper);
+  background-size: 28px 28px;
+  font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+}
+
+button, input { font: inherit; }
+.shell { max-width: 1680px; margin: 0 auto; padding: 30px 34px 42px; }
+.topbar { display: flex; justify-content: space-between; gap: 30px; align-items: end; border-bottom: 2px solid var(--ink); padding-bottom: 22px; }
+.eyebrow { margin: 0 0 8px; font: 700 11px/1.2 Consolas, monospace; letter-spacing: .2em; color: var(--teal); }
+h1 { margin: 0; font-size: clamp(30px, 4vw, 58px); letter-spacing: -.055em; line-height: .95; }
+.subtitle { margin: 12px 0 0; color: var(--muted); }
+
+.mode-switch { display: flex; border: 1px solid var(--ink); background: var(--panel); padding: 4px; }
+.mode-switch button { border: 0; padding: 11px 18px; background: transparent; cursor: pointer; font-weight: 700; }
+.mode-switch button.active { background: var(--deep); color: white; }
+.mode-switch button:focus-visible, input:focus-visible { outline: 3px solid rgba(255,91,53,.38); outline-offset: 2px; }
+
+.status-strip { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--ink); color: white; }
+.status-strip div { padding: 12px 16px; border-right: 1px solid rgba(255,255,255,.2); display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+.status-strip span { font: 600 10px/1 Consolas, monospace; letter-spacing: .12em; color: #aebbbb; }
+.status-strip strong { font: 700 14px/1 Consolas, monospace; }
+
+.workspace { display: grid; grid-template-columns: 72px minmax(0,1fr) 72px; min-height: 620px; border: 1px solid var(--line); border-top: 0; background: rgba(251,250,245,.82); }
+.plots { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.plot-card + .plot-card { border-left: 1px solid var(--line); }
+.plot-heading { display: flex; align-items: end; justify-content: space-between; padding: 18px 20px 0; }
+.plot-heading > div { display: flex; align-items: center; gap: 10px; }
+.plot-heading h2 { margin: 0; font-size: 21px; }
+.plot-heading p { margin: 0; font-size: 11px; color: var(--muted); }
+.plot-kicker { width: 28px; height: 28px; display: grid; place-items: center; color: white; font: 800 13px Consolas, monospace; }
+.plot-kicker.torque { background: var(--accent); }
+.plot-kicker.heat { background: var(--teal); }
+.plot { height: 550px; min-width: 0; }
+
+.rail { position: relative; display: flex; flex-direction: column; align-items: center; border-color: var(--line); padding: 18px 5px; }
+.rail-left { border-right: 1px solid var(--line); }
+.rail-right { border-left: 1px solid var(--line); }
+.rail label { writing-mode: vertical-rl; font: 700 11px/1 Consolas, monospace; letter-spacing: .12em; margin-bottom: 14px; }
+.vertical-slider { writing-mode: vertical-lr; direction: rtl; width: 18px; flex: 1; min-height: 340px; accent-color: var(--accent); cursor: ns-resize; }
+.rail output { margin-top: 12px; min-width: 48px; padding: 7px 4px; text-align: center; background: var(--ink); color: white; font: 700 12px Consolas, monospace; }
+.ticks { pointer-events: none; position: absolute; top: 72px; bottom: 61px; right: 6px; display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font: 10px Consolas, monospace; }
+
+.lower-grid { display: grid; grid-template-columns: 1fr 1.2fr 1fr; border: 1px solid var(--line); border-top: 0; background: var(--panel); }
+.info-card { min-height: 190px; padding: 21px 24px; }
+.info-card + .info-card { border-left: 1px solid var(--line); }
+.card-title { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.card-title span { color: var(--accent); font: 700 11px Consolas, monospace; }
+.card-title h3 { margin: 0; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; }
+.info-card p { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.confidence-scale { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 10px; }
+.confidence-scale div { flex: 1; height: 8px; background: linear-gradient(90deg, transparent, rgba(13,143,134,.35), var(--teal)); border: 1px solid var(--line); }
+.toggle-row { display: inline-flex; gap: 7px; align-items: center; margin: 8px 16px 0 0; font-size: 12px; cursor: pointer; }
+.toggle-row input { accent-color: var(--teal); }
+.equation-card code { display: block; padding: 13px 15px; background: #e8eee9; color: var(--deep); font: 700 16px/1.4 Consolas, monospace; }
+.metric-row { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 7px; margin-top: 7px; font: 11px Consolas, monospace; }
+.legend-row { display: flex; gap: 9px; align-items: center; margin: 8px 0; font-size: 12px; }
+.legend-row i { width: 10px; height: 10px; border-radius: 50%; }
+.observed-dot { background: var(--ink); }
+.future-dot { background: transparent; border: 2px solid #9aa3a5; }
+.warning { border-left: 3px solid var(--accent); padding-left: 10px; }
+
+@media (max-width: 1050px) {
+  .plots { grid-template-columns: 1fr; }
+  .plot-card + .plot-card { border-left: 0; border-top: 1px solid var(--line); }
+  .lower-grid { grid-template-columns: 1fr; }
+  .info-card + .info-card { border-left: 0; border-top: 1px solid var(--line); }
+  .status-strip { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 680px) {
+  .shell { padding: 18px 12px 30px; }
+  .topbar { align-items: stretch; flex-direction: column; }
+  .mode-switch button { flex: 1; }
+  .workspace { grid-template-columns: 54px minmax(0,1fr) 54px; }
+  .plot { height: 460px; }
+  .plot-heading { align-items: start; flex-direction: column; gap: 6px; }
+  .status-strip { grid-template-columns: 1fr; }
+}

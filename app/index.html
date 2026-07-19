@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="段階学習した残差ニューラルネットの3D応答曲面ビューア" />
+    <title>Weld Response Space</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">RESIDUAL NEURAL SPACE · 24 EXPERIMENTS</p>
+          <h1>Weld Response Space</h1>
+          <p class="subtitle">データが増えるたび、予測空間と信頼領域がどう育つかを見る。</p>
+        </div>
+        <div class="mode-switch" role="group" aria-label="物理制約モード">
+          <button type="button" data-mode="plain">式なし</button>
+          <button type="button" data-mode="physics" class="active">物理式あり</button>
+        </div>
+      </header>
+
+      <section class="status-strip" aria-live="polite">
+        <div><span>TRAINING WINDOW</span><strong id="stageLabel">ID 0 — 0</strong></div>
+        <div><span>DATA POINTS</span><strong id="pointCount">1 / 24</strong></div>
+        <div><span>SLICE / t</span><strong id="timeReadout">—</strong></div>
+        <div><span>CONFIDENCE</span><strong id="confidenceMode">GP SUPPORT × 2</strong></div>
+      </section>
+
+      <section class="workspace">
+        <aside class="rail rail-left">
+          <label for="idSlider">最終ID</label>
+          <input id="idSlider" class="vertical-slider" type="range" min="0" max="23" step="1" value="0" />
+          <output id="idOutput" for="idSlider">0</output>
+          <div class="ticks"><span>23</span><span>0</span></div>
+        </aside>
+
+        <div class="plots">
+          <article class="plot-card">
+            <div class="plot-heading">
+              <div><span class="plot-kicker torque">T</span><h2>トルク強度</h2></div>
+              <p>色＝予測値　透明度＝信頼度</p>
+            </div>
+            <div id="torquePlot" class="plot" aria-label="トルク強度の3D予測断面"></div>
+          </article>
+          <article class="plot-card">
+            <div class="plot-heading">
+              <div><span class="plot-kicker heat">S</span><h2>セパ熱</h2></div>
+              <p>色＝予測値　透明度＝信頼度</p>
+            </div>
+            <div id="heatPlot" class="plot" aria-label="セパ熱の3D予測断面"></div>
+          </article>
+        </div>
+
+        <aside class="rail rail-right">
+          <label for="timeSlider">照射時間</label>
+          <input id="timeSlider" class="vertical-slider" type="range" step="0.5" />
+          <output id="timeOutput" for="timeSlider">—</output>
+          <div class="ticks"><span id="timeMax">—</span><span id="timeMin">—</span></div>
+        </aside>
+      </section>
+
+      <section class="lower-grid">
+        <article class="info-card confidence-card">
+          <div class="card-title"><span>01</span><h3>信頼度の読み方</h3></div>
+          <div class="confidence-scale"><span>低信頼</span><div></div><span>高信頼</span></div>
+          <p>RBFカーネルの事後分散減少量を0〜1へ正規化。物理式ありではスコアを2倍し、1で上限を設けています。</p>
+          <label class="toggle-row"><input id="showPoints" type="checkbox" checked /><span>実測点を表示</span></label>
+          <label class="toggle-row"><input id="fadeLow" type="checkbox" checked /><span>低信頼領域を透明化</span></label>
+        </article>
+
+        <article class="info-card equation-card">
+          <div class="card-title"><span>02</span><h3>物理アンカー</h3></div>
+          <code>ŷ(x) = f<sub>anchor</sub>(x) + c(x) · f<sub>NN</sub>(x)</code>
+          <p>名目エネルギー <em>(p1+p2)×t</em> を加工度とし、Tは閾値・飽和・過剰域低下、Sは閾値後の増加を表す抽象式です。</p>
+          <div class="metric-row"><span>DATA MSE</span><strong id="dataMse">—</strong></div>
+          <div class="metric-row"><span>ANCHOR PENALTY</span><strong id="anchorPenalty">—</strong></div>
+        </article>
+
+        <article class="info-card note-card">
+          <div class="card-title"><span>03</span><h3>現在の断面</h3></div>
+          <p id="sliceNote">—</p>
+          <div class="legend-row"><i class="observed-dot"></i><span>選択IDまでの実測点</span></div>
+          <div class="legend-row"><i class="future-dot"></i><span>まだ学習していない実測点</span></div>
+          <p class="warning">透明領域の値は非表示に近づきますが、物理式ありでは内部予測はアンカー形状へ戻ります。</p>
+        </article>
+      </section>
+    </main>
+
+    <script src="vendor/plotly.min.js"></script>
+    <script src="generated/models-data.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
