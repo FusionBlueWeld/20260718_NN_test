@@ -1,0 +1,58 @@
+{
+  "model": {
+    "hiddenWidth": 32,
+    "residualBlocks": 2,
+    "activation": "tanh",
+    "residualScale": 0.55
+  },
+  "training": {
+    "epochs": 850,
+    "learningRate": 0.018,
+    "optimizer": "adam",
+    "weightDecay": 0.00015,
+    "anchorPenalty": 0.16,
+    "collocationPoints": 256,
+    "seed": 20260718
+  },
+  "gp": {
+    "lengthScale": 0.42,
+    "noise": 0.025,
+    "plainMultiplier": 1.0,
+    "physicsMultiplier": 2.0
+  },
+  "physics": {
+    "torqueBase": 25.0,
+    "torqueAmplitude": 78.0,
+    "torqueThreshold": 0.32,
+    "torqueSteepness": 8.0,
+    "overheatPenalty": 9.0,
+    "overheatThreshold": 0.88,
+    "overheatSteepness": 8.0,
+    "separatorBase": 0.35,
+    "separatorAmplitude": 2.0,
+    "separatorThreshold": 0.28,
+    "separatorSteepness": 5.0
+  },
+  "optimization": {
+    "torqueThreshold": 70.0,
+    "separatorGoal": "minimize",
+    "separatorLimit": 1.5,
+    "confidenceLevel": 0.95,
+    "recommendationCount": 3,
+    "torquePriorStd": 24.0,
+    "separatorPriorStd": 0.5,
+    "torqueNoiseStd": 6.0,
+    "separatorNoiseStd": 0.16,
+    "search": {
+      "p1Min": 350.0,
+      "p1Max": 500.0,
+      "p1Step": 10.0,
+      "p2Min": 1750.0,
+      "p2Max": 2395.0,
+      "p2Step": 5.0,
+      "tMin": 34.0,
+      "tMax": 70.0,
+      "tStep": 1.0
+    }
+  }
+}

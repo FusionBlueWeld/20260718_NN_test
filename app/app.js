@@ -11,19 +11,19 @@
   const el = Object.fromEntries([
     "idSlider", "idOutput", "timeSlider", "timeOutput", "timeMax", "timeMin",
     "stageLabel", "pointCount", "timeReadout", "confidenceMode", "showPoints",
-    "fadeLow", "dataMse", "anchorPenalty", "sliceNote"
+    "fadeLow", "recommendationBody", "optimizationSummary"
   ].map(id => [id, document.getElementById(id)]));
 
   const lo = data.inputBounds.min;
   const hi = data.inputBounds.max;
   const observedLo = data.observedBounds.min;
   const observedHi = data.observedBounds.max;
-  state.time = observedLo[2];
-  el.timeSlider.min = lo[2];
-  el.timeSlider.max = hi[2];
+  state.time = Math.round(observedLo[2] * 2) / 2;
+  el.timeSlider.min = Math.floor(lo[2] * 2) / 2;
+  el.timeSlider.max = Math.ceil(hi[2] * 2) / 2;
   el.timeSlider.value = state.time;
-  el.timeMin.textContent = format(lo[2], 1);
-  el.timeMax.textContent = format(hi[2], 1);
+  el.timeMin.textContent = format(el.timeSlider.min, 1);
+  el.timeMax.textContent = format(el.timeSlider.max, 1);
 
   const gridSize = 27;
   const p1Grid = linspace(lo[0], hi[0], gridSize);
@@ -54,13 +54,20 @@
   }
 
   function networkPredict(network, input) {
-    let hidden = dense(network.input, input).map(Math.tanh);
+    let hidden = dense(network.input, input).map(activation);
     for (const block of network.blocks) {
-      const branch = dense(block.fc1, hidden).map(Math.tanh);
+      const branch = dense(block.fc1, hidden).map(activation);
       const projected = dense(block.fc2, branch);
-      hidden = hidden.map((value, i) => Math.tanh(value + 0.55 * projected[i]));
+      hidden = hidden.map((value, i) => activation(value + data.architecture.residualScale * projected[i]));
     }
     return dense(network.output, hidden);
+  }
+
+  function activation(value) {
+    const name = data.architecture.activation;
+    if (name === "relu") return Math.max(0, value);
+    if (name === "silu") return value / (1 + Math.exp(-value));
+    return Math.tanh(value);
   }
 
   function softplus(value) {
@@ -70,11 +77,17 @@
   }
 
   function anchor(raw) {
+    const p = data.config.physics;
     const energy = (raw[0] + raw[1]) * raw[2];
     const eLo = data.energyBounds[0], eHi = data.energyBounds[1];
     const h = Math.max(0, Math.min(1, (energy - eLo) / (eHi - eLo)));
-    const torque = 25 + 78 / (1 + Math.exp(-8 * (h - 0.32))) - 9 * softplus(8 * (h - 0.88)) / softplus(0.96);
-    const separator = 0.35 + 2 * softplus(5 * (h - 0.28)) / softplus(3.60);
+    const torque = p.torqueBase
+      + p.torqueAmplitude / (1 + Math.exp(-p.torqueSteepness * (h - p.torqueThreshold)))
+      - p.overheatPenalty * softplus(p.overheatSteepness * (h - p.overheatThreshold))
+        / softplus(p.overheatSteepness * (1 - p.overheatThreshold));
+    const separator = p.separatorBase
+      + p.separatorAmplitude * softplus(p.separatorSteepness * (h - p.separatorThreshold))
+        / softplus(p.separatorSteepness * (1 - p.separatorThreshold));
     return [torque / data.outputScales[0], separator / data.outputScales[1]];
   }
 
@@ -89,7 +102,9 @@
     for (let i = 0; i < k.length; i++) {
       for (let j = 0; j < k.length; j++) reduction += k[i] * stage.gpInverse[i][j] * k[j];
     }
-    const multiplier = state.mode === "physics" ? 2 : 1;
+    const multiplier = state.mode === "physics"
+      ? data.confidence.physicsMultiplier
+      : data.confidence.plainMultiplier;
     return Math.max(0, Math.min(1, multiplier * reduction));
   }
 
@@ -168,9 +183,97 @@
       marker: learned ? {
         size: 5, color: values, colorscale: "Jet", cmin: Math.min(...data.rows.map(r => outputIndex === 0 ? r.T : r.S)),
         cmax: Math.max(...data.rows.map(r => outputIndex === 0 ? r.T : r.S)), line: { color: "#ffffff", width: 1 }, opacity: 1,
-        colorbar: { title: outputIndex === 0 ? "T" : "S", thickness: 10, len: .58, x: 1.02 }
+        showscale: false
       } : { size: 3, color: "rgba(110,120,123,.32)", symbol: "circle-open", line: { color: "#7c8789", width: 1 } },
       name: learned ? "学習済み" : "未学習"
+    };
+  }
+
+  function recommendationTrace(outputIndex, stage) {
+    const recommendations = stage.recommendations || [];
+    return {
+      type: "scatter3d", mode: "markers",
+      x: recommendations.map(item => item.input.p1),
+      y: recommendations.map(item => item.input.p2),
+      z: recommendations.map(item => item.input.t),
+      text: recommendations.map(item => {
+        const prediction = outputIndex === 0 ? item.torque : item.separator;
+        return `推薦 ${item.rank}<br>予測: ${format(prediction.mean, 3)} ± ${format(prediction.std, 3)}`;
+      }),
+      hovertemplate: "%{text}<br>p1=%{x}<br>p2=%{y}<br>t=%{z}<extra></extra>",
+      marker: {
+        size: recommendations.map(item => item.rank === 1 ? 9 : 7),
+        color: recommendations.map(item => item.rank), colorscale: [[0,"#ff5b35"],[1,"#ffd36c"]],
+        reversescale: true, symbol: "diamond", line: { color: "#172125", width: 2 }, opacity: 1,
+        showscale: false,
+      },
+      name: "次条件",
+    };
+  }
+
+  function recommendationReason(item) {
+    const optimization = data.config.optimization;
+    const reasons = [];
+    for (const code of item.reasonCodes || []) {
+      if (code === "HIGH_TORQUE_FEASIBILITY") {
+        reasons.push(`Tが${format(optimization.torqueThreshold, 2)}以上となる確率が${format(item.torque.probabilityAboveThreshold * 100, 1)}%です`);
+      } else if (code === "TORQUE_BOUNDARY") {
+        reasons.push("Tの下限制約付近で合否の不確かさを減らせます");
+      } else if (code === "SEPARATOR_LIMIT_FEASIBLE") {
+        reasons.push(`Sが${format(optimization.separatorLimit, 3)}以下となる可能性が高い条件です`);
+      } else if (code === "SEPARATOR_BOUNDARY") {
+        reasons.push("Sの上限制約付近を確認できます");
+      } else if (code === "EXPECTED_SEPARATOR_IMPROVEMENT") {
+        reasons.push(`現在の実測最良値に対するSの期待改善量は${format(item.expectedImprovement, 3)}です`);
+      } else if (code === "HIGH_OUTPUT_UNCERTAINTY") {
+        reasons.push("T・Sの予測不確かさを大きく減らせます");
+      } else if (code === "FAR_FROM_MEASUREMENTS") {
+        reasons.push("既存の測定条件から離れた未探索領域です");
+      } else if (code === "BEST_ACQUISITION_SCORE") {
+        reasons.push("制約達成確率とSの改善期待値を合わせた評価が最も高い候補です");
+      }
+    }
+    return reasons.slice(0, 3).join("。") + "。";
+  }
+
+  function renderRecommendations(stage) {
+    const optimization = data.config.optimization;
+    const recommendations = stage.recommendations || [];
+    const separatorCondition = optimization.separatorGoal === "limit_then_minimize"
+      ? ` · S ≤ ${format(optimization.separatorLimit, 3)} の範囲で最小化`
+      : " · Sを最小化";
+    el.optimizationSummary.textContent = `T ≥ ${format(optimization.torqueThreshold, 2)}${separatorCondition}`;
+    if (!recommendations.length) {
+      el.recommendationBody.innerHTML = '<tr><td colspan="8">探索範囲内に未測定の候補がありません。</td></tr>';
+      return;
+    }
+    el.recommendationBody.innerHTML = recommendations.map(item => {
+      const probability = optimization.separatorGoal === "limit_then_minimize"
+        ? item.feasibleProbability : item.torque.probabilityAboveThreshold;
+      return `<tr>
+        <td class="recommendation-rank">${item.rank}</td>
+        <td class="numeric">${format(item.input.p1, 3)}</td>
+        <td class="numeric">${format(item.input.p2, 3)}</td>
+        <td class="numeric">${format(item.input.t, 3)}</td>
+        <td class="numeric">${format(item.torque.mean, 2)} ± ${format(item.torque.std, 2)}</td>
+        <td class="numeric probability">${format(probability * 100, 1)}%</td>
+        <td class="numeric">${format(item.separator.mean, 3)} ± ${format(item.separator.std, 3)}</td>
+        <td class="reason">${recommendationReason(item)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function colorbarTrace(outputIndex) {
+    const values = data.rows.map(row => outputIndex === 0 ? row.T : row.S);
+    const colorMin = Math.min(...values), colorMax = Math.max(...values);
+    return {
+      type: "scatter3d", mode: "markers", x: [lo[0], lo[0]], y: [lo[1], lo[1]], z: [lo[2], lo[2]],
+      hoverinfo: "skip", showlegend: false,
+      marker: {
+        size: 0.01, opacity: 0.001, color: [colorMin, colorMax], colorscale: "Jet",
+        cmin: colorMin, cmax: colorMax, showscale: true,
+        colorbar: { title: outputIndex === 0 ? "T" : "S", thickness: 10, len: .58, x: 1.02 }
+      }
     };
   }
 
@@ -180,8 +283,9 @@
       margin: { l: 0, r: 20, t: 8, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
       showlegend: false, uirevision: "preserve-camera", hoverlabel: { font: { family: "Segoe UI" } },
       scene: {
-        xaxis: { ...commonAxis, title: "p1 / コア" }, yaxis: { ...commonAxis, title: "p2 / リング" },
-        zaxis: { ...commonAxis, title: "t / 照射時間", range: [lo[2], hi[2]] },
+        xaxis: { ...commonAxis, title: { text: "p1 / コア" } },
+        yaxis: { ...commonAxis, title: { text: "p2 / リング" } },
+        zaxis: { ...commonAxis, title: { text: "t / 照射時間" }, range: [lo[2], hi[2]] },
         camera: { eye: { x: 1.45, y: 1.55, z: 1.05 } }, aspectmode: "manual", aspectratio: { x: 1, y: 1, z: .72 }
       },
       title: { text: title, font: { size: 1, color: "rgba(0,0,0,0)" } }
@@ -193,8 +297,8 @@
     const model = stage.modes[state.mode];
     const torque = makeSurface(0, stage, model);
     const heat = makeSurface(1, stage, model);
-    const torqueTraces = [torque.mesh];
-    const heatTraces = [heat.mesh];
+    const torqueTraces = [torque.mesh, colorbarTrace(0), recommendationTrace(0, stage)];
+    const heatTraces = [heat.mesh, colorbarTrace(1), recommendationTrace(1, stage)];
     if (state.showPoints) {
       torqueTraces.push(pointTrace(0, stage, false), pointTrace(0, stage, true));
       heatTraces.push(pointTrace(1, stage, false), pointTrace(1, stage, true));
@@ -208,11 +312,10 @@
     el.stageLabel.textContent = `ID 0 — ${state.stage}`;
     el.pointCount.textContent = `${stage.count} / 24`;
     el.timeReadout.textContent = format(state.time, 1);
-    el.confidenceMode.textContent = state.mode === "physics" ? "GP SUPPORT × 2" : "GP SUPPORT × 1";
-    el.dataMse.textContent = model.metrics.dataMseScaled.toExponential(2);
-    el.anchorPenalty.textContent = state.mode === "physics" ? model.metrics.anchorPenalty.toExponential(2) : "—";
-    const meanConfidence = torque.confidence.reduce((a,b) => a+b, 0) / torque.confidence.length;
-    el.sliceNote.textContent = `t=${format(state.time, 1)} の水平断面。現在の断面平均信頼度は ${format(meanConfidence * 100, 1)}%。ID 0〜${state.stage} のデータだけを学習に使用しています。`;
+    el.confidenceMode.textContent = state.mode === "physics"
+      ? `GP SUPPORT × ${format(data.confidence.physicsMultiplier, 2)}`
+      : `GP SUPPORT × ${format(data.confidence.plainMultiplier, 2)}`;
+    renderRecommendations(stage);
   }
 
   let frame = null;

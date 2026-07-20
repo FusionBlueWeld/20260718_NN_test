@@ -15,9 +15,16 @@
           <h1>Weld Response Space</h1>
           <p class="subtitle">データが増えるたび、予測空間と信頼領域がどう育つかを見る。</p>
         </div>
-        <div class="mode-switch" role="group" aria-label="物理制約モード">
-          <button type="button" data-mode="plain">式なし</button>
-          <button type="button" data-mode="physics" class="active">物理式あり</button>
+        <div class="header-actions">
+          <a class="config-link" href="config.html">設定・再学習</a>
+          <div class="mode-switch" role="group" aria-label="物理制約モード">
+            <button type="button" data-mode="plain">式なし</button>
+            <button type="button" data-mode="physics" class="active">物理式あり</button>
+          </div>
+          <div class="view-toggles">
+            <label><input id="showPoints" type="checkbox" checked />実測点</label>
+            <label><input id="fadeLow" type="checkbox" checked />信頼度透過</label>
+          </div>
         </div>
       </header>
 
@@ -61,31 +68,23 @@
         </aside>
       </section>
 
-      <section class="lower-grid">
-        <article class="info-card confidence-card">
-          <div class="card-title"><span>01</span><h3>信頼度の読み方</h3></div>
-          <div class="confidence-scale"><span>低信頼</span><div></div><span>高信頼</span></div>
-          <p>RBFカーネルの事後分散減少量を0〜1へ正規化。物理式ありではスコアを2倍し、1で上限を設けています。</p>
-          <label class="toggle-row"><input id="showPoints" type="checkbox" checked /><span>実測点を表示</span></label>
-          <label class="toggle-row"><input id="fadeLow" type="checkbox" checked /><span>低信頼領域を透明化</span></label>
-        </article>
-
-        <article class="info-card equation-card">
-          <div class="card-title"><span>02</span><h3>物理アンカー</h3></div>
-          <code>ŷ(x) = f<sub>anchor</sub>(x) + c(x) · f<sub>NN</sub>(x)</code>
-          <p>名目エネルギー <em>(p1+p2)×t</em> を加工度とし、Tは閾値・飽和・過剰域低下、Sは閾値後の増加を表す抽象式です。</p>
-          <div class="metric-row"><span>DATA MSE</span><strong id="dataMse">—</strong></div>
-          <div class="metric-row"><span>ANCHOR PENALTY</span><strong id="anchorPenalty">—</strong></div>
-        </article>
-
-        <article class="info-card note-card">
-          <div class="card-title"><span>03</span><h3>現在の断面</h3></div>
-          <p id="sliceNote">—</p>
-          <div class="legend-row"><i class="observed-dot"></i><span>選択IDまでの実測点</span></div>
-          <div class="legend-row"><i class="future-dot"></i><span>まだ学習していない実測点</span></div>
-          <p class="warning">透明領域の値は非表示に近づきますが、物理式ありでは内部予測はアンカー形状へ戻ります。</p>
-        </article>
+      <section class="recommendation-panel" aria-labelledby="recommendationTitle">
+        <div class="recommendation-heading">
+          <div>
+            <p class="eyebrow">BAYESIAN NEXT EXPERIMENT</p>
+            <h2 id="recommendationTitle">次に取得する条件</h2>
+          </div>
+          <p id="optimizationSummary">—</p>
+        </div>
+        <div class="recommendation-table-wrap">
+          <table class="recommendation-table">
+            <thead><tr><th>順位</th><th>p1</th><th>p2</th><th>t</th><th>T 予測</th><th>制約達成確率</th><th>S 予測</th><th>推薦理由</th></tr></thead>
+            <tbody id="recommendationBody"><tr><td colspan="8">推薦条件を読み込んでいます。</td></tr></tbody>
+          </table>
+        </div>
+        <p class="recommendation-footnote">予測値は平均 ± 標準偏差です。推薦は表示中のIDまでの実測値だけを使用し、まだ取得していないIDの結果は参照しません。</p>
       </section>
+
     </main>
 
     <script src="vendor/plotly.min.js"></script>

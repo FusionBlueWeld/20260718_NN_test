@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+artifacts/retrain-status.json
+artifacts/retrain.log
+artifacts/server-test.out
+artifacts/server-test.err
+.run/

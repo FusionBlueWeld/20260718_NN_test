@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Weld Response Spaceのモデル設定・物理式・再学習画面" />
+    <title>Model Configuration · Weld Response Space</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="config.css" />
+  </head>
+  <body>
+    <main class="config-shell">
+      <header class="config-header">
+        <div>
+          <a href="index.html" class="back-link">← グラフへ戻る</a>
+          <p class="eyebrow">MODEL SPECIFICATION · LOCAL RETRAINING</p>
+          <h1>Model Configuration</h1>
+          <p class="subtitle">現在のモデル仕様を確認し、必要な項目だけ変更して全24段階を再学習します。</p>
+        </div>
+        <div id="runtimeBadge" class="runtime-badge">接続確認中</div>
+      </header>
+
+      <section class="config-summary" aria-label="現在のモデル概要">
+        <div><span>MODEL</span><strong id="summaryModel">—</strong></div>
+        <div><span>ACTIVATION</span><strong id="summaryActivation">—</strong></div>
+        <div><span>OPTIMIZER</span><strong id="summaryOptimizer">—</strong></div>
+        <div><span>TRAINING SETS</span><strong>24 × 2 modes</strong></div>
+      </section>
+
+      <form id="configForm">
+        <div class="config-grid">
+          <section class="config-card editor-card">
+            <div class="section-number">01 / MODEL</div>
+            <h2>ニューラルネット</h2>
+            <p>3入力・2出力の全結合ネットワーク。各ブロック内に残差接続を持ちます。</p>
+            <div class="field-grid">
+              <label>隠れ層幅<input type="number" min="4" max="128" step="1" data-path="model.hiddenWidth" /></label>
+              <label>残差ブロック数<input type="number" min="1" max="6" step="1" data-path="model.residualBlocks" /></label>
+              <label>活性化関数
+                <select data-path="model.activation"><option value="tanh">tanh</option><option value="relu">ReLU</option><option value="silu">SiLU</option></select>
+              </label>
+              <label>残差スケール<input type="number" min="0.05" max="2" step="0.05" data-path="model.residualScale" /></label>
+            </div>
+            <code class="model-flow">x(3) → Dense → [Dense → Dense + skip] × blocks → y(2)</code>
+          </section>
+
+          <section class="config-card editor-card">
+            <div class="section-number">02 / TRAINING</div>
+            <h2>学習条件</h2>
+            <p>ID 0だけのモデルからID 0〜23のモデルまで、式なし／式ありを個別に学習します。</p>
+            <div class="field-grid">
+              <label>エポック数<input type="number" min="50" max="10000" step="50" data-path="training.epochs" /></label>
+              <label>学習率<input type="number" min="0.00001" max="0.2" step="0.001" data-path="training.learningRate" /></label>
+              <label>最適化関数
+                <select data-path="training.optimizer"><option value="adam">Adam</option><option value="adamw">AdamW</option></select>
+              </label>
+              <label>Weight decay<input type="number" min="0" max="0.1" step="0.00005" data-path="training.weightDecay" /></label>
+              <label>物理アンカー係数 λ<input type="number" min="0" max="10" step="0.02" data-path="training.anchorPenalty" /></label>
+              <label>仮想評価点数<input type="number" min="32" max="4096" step="32" data-path="training.collocationPoints" /></label>
+              <label>乱数シード<input type="number" step="1" data-path="training.seed" /></label>
+            </div>
+          </section>
+
+          <section class="config-card editor-card">
+            <div class="section-number">03 / CONFIDENCE</div>
+            <h2>確率スコア</h2>
+            <p>目的値をGPで予測するのではなく、入力点が学習データにどれだけ支持されるかをRBFカーネルの事後分散減少量で評価します。</p>
+            <div class="equation-block">
+              <code>c(x) = k(x,X) [K(X,X) + σ²I]⁻¹ k(X,x)</code>
+              <code>α(x) = clip(m · c(x), 0, 1)</code>
+            </div>
+            <div class="field-grid">
+              <label>RBF長さ尺度 ℓ<input type="number" min="0.05" max="3" step="0.01" data-path="gp.lengthScale" /></label>
+              <label>対角ノイズ σ²<input type="number" min="0.000001" max="1" step="0.005" data-path="gp.noise" /></label>
+              <label>式なし倍率<input type="number" value="1" disabled data-path="gp.plainMultiplier" /></label>
+              <label>物理式あり倍率 m<input type="number" min="0.1" max="5" step="0.1" data-path="gp.physicsMultiplier" /></label>
+            </div>
+          </section>
+
+          <section class="config-card physics-card">
+            <div class="section-number">04 / PHYSICS ANCHOR</div>
+            <h2>使用している抽象物理式</h2>
+            <p>まず名目エネルギーを0〜1へ正規化した加工度 <em>h</em> を作ります。厳密な物理法則ではなく、未観測領域の形状を安定させる事前仮説です。</p>
+            <div class="equation-block large">
+              <code>E = (p1 + p2) · t</code>
+              <code>h = clip((E − E<sub>min</sub>) / (E<sub>max</sub> − E<sub>min</sub>), 0, 1)</code>
+              <code>T<sub>anchor</sub> = b<sub>T</sub> + A<sub>T</sub> sigmoid(k<sub>T</sub>(h−h<sub>T</sub>)) − B softplus(k<sub>O</sub>(h−h<sub>O</sub>)) / Z<sub>O</sub></code>
+              <code>S<sub>anchor</sub> = b<sub>S</sub> + A<sub>S</sub> softplus(k<sub>S</sub>(h−h<sub>S</sub>)) / Z<sub>S</sub></code>
+              <code>ŷ = f<sub>anchor</sub>(x) + c(x) · f<sub>NN</sub>(x)</code>
+            </div>
+            <div class="physics-fields">
+              <fieldset><legend>トルク T</legend>
+                <label>基準 bT<input type="number" step="1" data-path="physics.torqueBase" /></label>
+                <label>増幅 AT<input type="number" step="1" data-path="physics.torqueAmplitude" /></label>
+                <label>閾値 hT<input type="number" step="0.01" data-path="physics.torqueThreshold" /></label>
+                <label>立上り kT<input type="number" step="0.5" data-path="physics.torqueSteepness" /></label>
+                <label>過熱低下 B<input type="number" step="1" data-path="physics.overheatPenalty" /></label>
+                <label>過熱閾値 hO<input type="number" step="0.01" data-path="physics.overheatThreshold" /></label>
+                <label>過熱勾配 kO<input type="number" step="0.5" data-path="physics.overheatSteepness" /></label>
+              </fieldset>
+              <fieldset><legend>セパ熱 S</legend>
+                <label>基準 bS<input type="number" step="0.05" data-path="physics.separatorBase" /></label>
+                <label>増幅 AS<input type="number" step="0.1" data-path="physics.separatorAmplitude" /></label>
+                <label>閾値 hS<input type="number" step="0.01" data-path="physics.separatorThreshold" /></label>
+                <label>立上り kS<input type="number" step="0.5" data-path="physics.separatorSteepness" /></label>
+              </fieldset>
+            </div>
+          </section>
+
+          <section class="config-card optimization-card">
+            <div class="section-number">05 / NEXT EXPERIMENT</div>
+            <h2>次条件のベイズ探索</h2>
+            <p>Tは下限制約、Sは最小化目的として扱います。各ID時点までの実測だけで出力GPを作り、制約付き改善期待値が高い未測定条件を推薦します。</p>
+            <div class="optimization-layout">
+              <fieldset>
+                <legend>最適化目的</legend>
+                <label>トルク強度 T の下限<input type="number" step="0.1" data-path="optimization.torqueThreshold" /></label>
+                <label>セパ熱 S の目的
+                  <select data-path="optimization.separatorGoal">
+                    <option value="minimize">制約なしで最小化</option>
+                    <option value="limit_then_minimize">上限以下で最小化</option>
+                  </select>
+                </label>
+                <label>セパ熱 S の上限<input type="number" step="0.01" data-path="optimization.separatorLimit" /></label>
+                <label>信頼水準<input type="number" min="0.5" max="0.999" step="0.01" data-path="optimization.confidenceLevel" /></label>
+                <label>表示する推薦数<input type="number" min="1" max="10" step="1" data-path="optimization.recommendationCount" /></label>
+              </fieldset>
+              <fieldset>
+                <legend>GPの事前ばらつき・測定ノイズ</legend>
+                <label>T 事前標準偏差<input type="number" min="0.0001" step="0.5" data-path="optimization.torquePriorStd" /></label>
+                <label>T 測定ノイズ標準偏差<input type="number" min="0.0001" step="0.5" data-path="optimization.torqueNoiseStd" /></label>
+                <label>S 事前標準偏差<input type="number" min="0.0001" step="0.01" data-path="optimization.separatorPriorStd" /></label>
+                <label>S 測定ノイズ標準偏差<input type="number" min="0.0001" step="0.01" data-path="optimization.separatorNoiseStd" /></label>
+              </fieldset>
+            </div>
+            <h3>探索する加工条件範囲</h3>
+            <div class="range-grid">
+              <span></span><strong>最小</strong><strong>最大</strong><strong>刻み</strong>
+              <b>p1 / コア</b><input type="number" data-path="optimization.search.p1Min" /><input type="number" data-path="optimization.search.p1Max" /><input type="number" min="0.0001" data-path="optimization.search.p1Step" />
+              <b>p2 / リング</b><input type="number" data-path="optimization.search.p2Min" /><input type="number" data-path="optimization.search.p2Max" /><input type="number" min="0.0001" data-path="optimization.search.p2Step" />
+              <b>t / 照射時間</b><input type="number" data-path="optimization.search.tMin" /><input type="number" data-path="optimization.search.tMax" /><input type="number" min="0.0001" data-path="optimization.search.tStep" />
+            </div>
+            <p class="optimization-note">推薦確率は現在の入力支持度ではなく、T・Sの実測値を回帰したGP事後分布から計算します。探索格子は最大20万候補です。</p>
+          </section>
+
+          <section class="config-card loss-card">
+            <div class="section-number">06 / LOSS</div>
+            <h2>損失関数</h2>
+            <div class="equation-block large">
+              <code>L = L<sub>data</sub> + λ L<sub>anchor</sub></code>
+              <code>L<sub>data</sub> = mean((y − ŷ)²)</code>
+              <code>L<sub>anchor</sub> = mean((1 − c(x*)) · f<sub>NN</sub>(x*)²)</code>
+            </div>
+            <p><em>x*</em> は入力空間へ配置した仮想評価点です。データ支持度が低いほどNN残差をゼロへ戻し、物理アンカーへ接近させます。</p>
+          </section>
+        </div>
+
+        <section class="retrain-panel">
+          <div>
+            <div class="section-number">07 / RETRAIN</div>
+            <h2>全IDを再学習</h2>
+            <p id="retrainHelp">ローカルサーバー接続時のみ実行できます。48モデルを再生成するため、現在設定では約1〜2分かかります。</p>
+          </div>
+          <div class="retrain-controls">
+            <div class="progress-track"><div id="progressBar"></div></div>
+            <p id="progressText" aria-live="polite">待機中</p>
+            <div class="button-row">
+              <button type="button" id="restoreButton" class="secondary-button">現在値へ戻す</button>
+              <button type="submit" id="retrainButton" class="primary-button" disabled>保存して全ID再学習</button>
+            </div>
+          </div>
+        </section>
+      </form>
+    </main>
+
+    <script src="generated/models-data.js"></script>
+    <script src="config.js"></script>
+  </body>
+</html>
